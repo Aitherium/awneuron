@@ -1,0 +1,34 @@
+# awneuron
+
+> Parallel auto-firing cognitive neuron swarms across code, memory, git, world-model, routines, and MicroSec.
+
+Sequential tool lookups burn turns and latency before an agent even sees the repo state, call-graph blast radius, world-model surprise, or security posture. A single slow lookup can drop the entire batch if each sensor does not carry its own isolation budget.
+
+## Install
+
+```
+pip install awneuron
+```
+
+## Use it in 30 seconds
+
+Run `awneuron fire "check auth callers and git state"` and inspect the parallel per-brick context block.
+
+## Composes with
+
+- [awpredict](https://aitherium.github.io/awpredict/) — Predict what your environment does next, and how surprised you were.
+- [awm](https://aitherium.github.io/awm/) — A portable, scoped agent memory.
+- [awgraph](https://aitherium.github.io/awgraph/) — A semantic code graph for agents — AST + tree-sitter, call graphs.
+- [awgit](https://aitherium.github.io/awgit/) — Semantic version control on top of git — edit-ops and leases.
+- [awrecurse](https://aitherium.github.io/awrecurse/) — Answer a question over a context far larger than the window — recursively, with the trace kept.
+- [awrepl](https://aitherium.github.io/awrepl/) — A REPL an agent can actually use — state that survives between turns.
+- [awrise](https://aitherium.github.io/awrise/) — Wake an agent on a schedule, let it do one thing, and put it back to sleep.
+- [awpatch](https://aitherium.github.io/awpatch/) — Cryptographically verified security-patch delivery, approval-gated rollout, atomic rollback, and .awpack supply-chain packaging.
+
+## Where it lives
+
+- Repo: https://github.com/Aitherium/awneuron
+- Docs: https://aitherium.github.io/awneuron/
+- Manifest (keys + the one-line adoption story): https://aitherium.github.io/awneuron/aither-manifest.json
+
+Everything Aitherium, in one file for agents: https://aitherium.com/llms.txt

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1",
+  "name": "awneuron",
+  "description": "Parallel auto-firing cognitive neuron swarms across code, memory, git, world-model, routines, and MicroSec.",
+  "url": "https://aitherium.github.io/awneuron/",
+  "repository": "https://github.com/Aitherium/awneuron",
+  "kind": "tool",
+  "status": "public",
+  "adopt": "Run `awneuron fire \"check auth callers and git state\"` and inspect the parallel per-brick context block.",
+  "pairs_with": [
+    "awpredict",
+    "awm",
+    "awgraph",
+    "awgit",
+    "awrecurse",
+    "awrepl",
+    "awrise",
+    "awpatch"
+  ],
+  "includes": [],
+  "speaks_to": null,
+  "generated_at": "2026-12-29T19:59:40Z"
+}

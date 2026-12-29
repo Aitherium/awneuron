@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "awneuron"
+version = "0.3.0"
+description = "Parallel auto-firing cognitive neuron swarms across awpredict, awm, awgraph, awgit, awrecurse, awrepl, and awrise."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Aitherium", email = "hello@aitherium.com" }]
+dependencies = []
+
+[project.optional-dependencies]
+all = [
+    "awpredict>=0.3.0",
+    "awm>=0.1.0",
+    "awgraph>=1.1.0",
+    "awgit>=1.2.0",
+    "awrecurse>=0.1.0",
+    "awrepl>=0.1.0",
+    "awrise>=0.4.1",
+]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+awneuron = "awneuron.cli:main"
+
+[project.urls]
+Homepage = "https://aitherium.github.io/awneuron/"
+Repository = "https://github.com/Aitherium/awneuron"
+Documentation = "https://aitherium.github.io/awneuron/"
+Issues = "https://github.com/Aitherium/awneuron/issues"
+
+[tool.setuptools]
+packages = ["awneuron"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
