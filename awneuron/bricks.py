@@ -55,7 +55,10 @@ def _read_wm_fast_url() -> str:
     env_url = (os.environ.get("AITHER_WM_FAST_URL") or "").strip()
     if env_url:
         return env_url.rstrip("/")
-    cfg_path = Path.home() / ".aither" / "world-model.json"
+    override = (os.environ.get("AWSETTINGS_WORLD_MODEL_FILE") or "").strip()
+    cfg_path = (
+        Path(override).expanduser() if override else (Path.home() / ".aither" / "world-model.json")
+    )
     if cfg_path.is_file():
         try:
             raw = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -87,7 +90,12 @@ class WorldModelNeuron(BaseNeuron):
                 headers={"Accept": "application/json"},
             )
             with urllib.request.urlopen(req, timeout=1.2) as resp:
-                return json.loads(resp.read().decode("utf-8", errors="replace"))
+                parsed = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if not isinstance(parsed, dict):
+                    raise TypeError(
+                        f"expected JSON object from /health, got {type(parsed).__name__}"
+                    )
+                return parsed
 
         try:
             health = await asyncio.to_thread(_probe)
@@ -108,7 +116,7 @@ class WorldModelNeuron(BaseNeuron):
                 source=base_url,
                 metadata={"health": health, "awpredict_installed": has_pkg},
             )
-        except (OSError, ValueError, urllib.error.URLError) as exc:
+        except (OSError, TypeError, ValueError, urllib.error.URLError) as exc:
             dt = (time.perf_counter() - t0) * 1000.0
             logger.debug("WorldModelNeuron HTTP probe skipped (%s): %s", base_url, exc)
             if has_pkg:
@@ -147,28 +155,70 @@ class MemoryNeuron(BaseNeuron):
         db_path = kwargs.get("awm_db") or os.environ.get("AWM_DB_PATH")
         scope_str = str(kwargs.get("scope") or "default:user:project")
 
-        def _query() -> list[str]:
+        def _query() -> tuple[list[str], str]:
             try:
                 import awm  # type: ignore[import-not-found]
             except ImportError:
-                return []
+                return [], ""
             target_db = Path(db_path) if db_path else (Path.home() / ".aither" / "awm.db")
             if not target_db.is_file():
-                return []
-            store = awm.MemoryStore(str(target_db))
+                return [], ""
+            try:
+                store = awm.MemoryStore(str(target_db))
+            except Exception as exc:  # noqa: BLE001 - report unreadable/compat DB honestly
+                return [], f"{type(exc).__name__}: {exc}"
             try:
                 scope = awm.Scope.parse(scope_str) if hasattr(awm, "Scope") else None
-                rows = store.recall(query, scope=scope, limit=5) if scope else []
+                if scope is None:
+                    return [], ""
+                rows = store.recall(scope, query=query, limit=5)
+                if not rows:
+                    stop = set(self.keywords) | {
+                        "the", "and", "for", "with", "that", "this", "from", "what",
+                        "where", "when", "about", "into", "does", "have", "were",
+                    }
+                    tokens = {
+                        tok
+                        for tok in re.findall(r"[a-z0-9_]{3,}", query.lower())
+                        if tok not in stop
+                    }
+                    if tokens:
+                        candidates = store.recall(scope, query=None, limit=50)
+                        scored = []
+                        for row in candidates or []:
+                            hay = (
+                                f"{getattr(row, 'key', '')} "
+                                f"{getattr(row, 'value', '') or getattr(row, 'content', '')}"
+                            ).lower()
+                            hits = sum(1 for t in tokens if t in hay)
+                            if hits > 0:
+                                scored.append((hits, row))
+                        scored.sort(key=lambda pair: pair[0], reverse=True)
+                        rows = [row for _, row in scored[:5]]
                 out: list[str] = []
                 for row in rows or []:
                     val = getattr(row, "content", None) or getattr(row, "value", None) or str(row)
                     out.append(f"- {str(val)[:180]}")
-                return out
+                return out, ""
+            except Exception as exc:  # noqa: BLE001 - report recall/compat error honestly
+                return [], f"{type(exc).__name__}: {exc}"
             finally:
                 store.close()
 
-        lines = await asyncio.to_thread(_query)
+        lines, err = await asyncio.to_thread(_query)
         dt = (time.perf_counter() - t0) * 1000.0
+        if err:
+            return NeuronResult(
+                neuron=self.name,
+                brick=self.brick,
+                content="",
+                relevance=0.0,
+                latency_ms=dt,
+                ok=False,
+                source="awm",
+                error=err,
+                metadata={"hits": 0},
+            )
         return NeuronResult(
             neuron=self.name,
             brick=self.brick,
@@ -204,7 +254,7 @@ class CodeGraphNeuron(BaseNeuron):
             )
         rc, out, _ = await asyncio.to_thread(
             _run_cli,
-            [exe, "query", query[:120], "--path", cwd, "--limit", "5"],
+            [exe, "query", query[:120], "--path", cwd, "-k", "5"],
             cwd=cwd,
             timeout=2.5,
         )
@@ -242,8 +292,18 @@ class GitContextNeuron(BaseNeuron):
         t0 = time.perf_counter()
         cwd = str(kwargs.get("cwd") or os.getcwd())
         exe = shutil.which("awgit")
-        cmd = [exe, "state"] if exe else ["git", "status", "-sb"]
-        rc, out, _ = await asyncio.to_thread(_run_cli, cmd, cwd=cwd, timeout=2.0)
+        source = "awgit" if exe else "git"
+        if exe:
+            rc, out, _ = await asyncio.to_thread(_run_cli, [exe, "state"], cwd=cwd, timeout=2.0)
+            if rc != 0 or not out:
+                source = "git"
+                rc, out, _ = await asyncio.to_thread(
+                    _run_cli, ["git", "status", "-sb"], cwd=cwd, timeout=2.0
+                )
+        else:
+            rc, out, _ = await asyncio.to_thread(
+                _run_cli, ["git", "status", "-sb"], cwd=cwd, timeout=2.0
+            )
         dt = (time.perf_counter() - t0) * 1000.0
         if rc != 0 or not out:
             return NeuronResult(
@@ -252,7 +312,7 @@ class GitContextNeuron(BaseNeuron):
                 content="",
                 relevance=0.0,
                 latency_ms=dt,
-                source="awgit",
+                source=source,
             )
         return NeuronResult(
             neuron=self.name,
@@ -260,7 +320,7 @@ class GitContextNeuron(BaseNeuron):
             content=out[:800],
             relevance=0.7,
             latency_ms=dt,
-            source="awgit" if exe else "git",
+            source=source,
         )
 
 

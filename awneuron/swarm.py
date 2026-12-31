@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 logger = logging.getLogger("awneuron.swarm")
 
@@ -29,7 +31,13 @@ class NeuronResult:
 
     def score(self) -> float:
         """Combined ranking score prioritizing relevance plus world-model surprise."""
-        return float(self.relevance) + 0.35 * max(0.0, float(self.surprise))
+        rel = float(self.relevance)
+        sur = float(self.surprise)
+        if not math.isfinite(rel):
+            rel = 0.0
+        if not math.isfinite(sur):
+            sur = 0.0
+        return rel + 0.35 * max(0.0, sur)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -58,7 +66,12 @@ class SwarmReport:
     def active_results(self, min_relevance: float = 0.05) -> list[NeuronResult]:
         """Return non-empty results above ``min_relevance``, sorted by score descending."""
         kept = [
-            r for r in self.results if r.ok and r.content.strip() and r.relevance >= min_relevance
+            r
+            for r in self.results
+            if r.ok
+            and r.content.strip()
+            and math.isfinite(float(r.relevance))
+            and r.relevance >= min_relevance
         ]
         kept.sort(key=lambda r: r.score(), reverse=True)
         return kept
