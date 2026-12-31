@@ -208,3 +208,17 @@ def test_nan_score_does_not_corrupt_ranking_and_evolve_rules_cli(
     out = json.loads(capsys.readouterr().out)  # type: ignore[attr-defined]
     assert out["ok"] is True
     assert out["inspected_receipts"] == 0
+
+
+def test_world_model_neuron_rejects_non_http_scheme(monkeypatch: object) -> None:
+    import urllib.request
+
+    from awneuron.bricks import WorldModelNeuron
+
+    def _boom(*args: object, **kwargs: object) -> object:
+        raise AssertionError("urlopen must not be called for file:// URLs")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _boom)  # type: ignore[attr-defined]
+    res = asyncio.run(WorldModelNeuron().fire("status", wm_fast_url="file:///etc/passwd"))
+    assert res.source != "file:///etc/passwd"
+

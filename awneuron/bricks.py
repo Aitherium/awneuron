@@ -85,6 +85,11 @@ class WorldModelNeuron(BaseNeuron):
         has_pkg = importlib.util.find_spec("awpredict") is not None
 
         def _probe() -> dict[str, Any]:
+            from urllib.parse import urlsplit
+
+            parts = urlsplit(base_url)
+            if parts.scheme not in ("http", "https") or not parts.netloc:
+                raise ValueError(f"unsupported world-model URL scheme: {base_url!r}")
             req = urllib.request.Request(
                 f"{base_url}/health",
                 headers={"Accept": "application/json"},
