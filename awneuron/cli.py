@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 from awneuron import __version__, default_brick_neurons, run_adversarial_fuzz
 from awneuron.swarm import NeuronSwarm
@@ -48,6 +48,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Isolated subprocess timeout in seconds (default: 6.0)",
     )
     p_fuzz.add_argument("--json", action="store_true", dest="as_json")
+
+    p_evo = sub.add_parser(
+        "evolve-rules",
+        help="Distill zero-false-positive learned fuzz rules from high-surprise receipts",
+    )
+    p_evo.add_argument("--ledger", default="", help="Override receipt ledger JSONL path")
+    p_evo.add_argument("--store", default="", help="Override learned fuzz rules JSONL path")
+    p_evo.add_argument("--min-surprise", type=float, default=0.5)
+    p_evo.add_argument("--json", action="store_true", dest="as_json")
 
     p_doc = sub.add_parser("doctor", help="Verify swarm wiring and brick availability")
     p_doc.add_argument("--json", action="store_true", dest="as_json")
@@ -102,6 +111,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             if result.reproducer:
                 print(f"Reproducer: {result.reproducer}")
         return 0 if result.ok else 1
+
+    if args.command == "evolve-rules":
+        from awneuron.rule_evolution import RuleEvolutionEngine
+
+        engine = RuleEvolutionEngine(
+            store_path=args.store or None,
+            ledger_path=args.ledger or None,
+        )
+        report = engine.evolve_from_ledger(min_surprise=args.min_surprise)
+        payload = {"ok": True, **report.to_dict()}
+        if args.as_json:
+            print(json.dumps(payload, indent=2))
+        else:
+            print(
+                f"evolve-rules: inspected={payload['inspected_receipts']} "
+                f"promoted={payload['promoted_count']} "
+                f"rejected_fp={payload['rejected_false_positive']} "
+                f"active={payload['total_active_rules']}"
+            )
+        return 0
 
     if args.command == "doctor":
         report = swarm.fire_sync("doctor health probe", fire_all=True)

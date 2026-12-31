@@ -114,14 +114,20 @@ def verify_candidate_with_neurons_sync(
     callable_name: str = "",
 ) -> NeuronVerificationResult:
     """Synchronous wrapper around ``verify_candidate_with_neurons``."""
-    return asyncio.run(
-        verify_candidate_with_neurons(
-            query,
-            cwd=cwd,
-            only=only,
-            swarm=swarm,
-            include_fuzz=include_fuzz,
-            target_code=target_code,
-            callable_name=callable_name,
-        )
+    coro = verify_candidate_with_neurons(
+        query,
+        cwd=cwd,
+        only=only,
+        swarm=swarm,
+        include_fuzz=include_fuzz,
+        target_code=target_code,
+        callable_name=callable_name,
     )
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    import concurrent.futures
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+        return ex.submit(lambda: asyncio.run(coro)).result()
